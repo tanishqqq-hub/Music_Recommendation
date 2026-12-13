@@ -1,307 +1,254 @@
-# Musify
+<h1 align="center">Musify</h1>
 
-Musify is a production-style end-to-end music recommendation system: offline feature engineering, matrix factorization, content-based retrieval, a FastAPI serving layer, and a TanStack Start frontend.
+<p align="center">
+  <strong>Discover music you'll actually love.</strong><br />
+  A full-stack music discovery product powered by personalized recommendations,
+  artist similarity, and cold-start ranking.
+</p>
 
-It combines Last.fm 360K listening behavior with Spotify audio features to generate personalized, cold-start, and similar-artist recommendations through an interactive web interface.
+<p align="center">
+  <a href="https://music-recommendation-mauve.vercel.app"><strong>Open the live app</strong></a>
+  · <a href="https://musify-api-xsu3.onrender.com/health">API health</a>
+  · <a href="https://musify-api-xsu3.onrender.com/docs">API docs</a>
+  · <a href="https://github.com/tanishqqq-hub/Music_Recommendation/releases/tag/artifacts-v1.0.0">Inference artifacts</a>
+</p>
 
-## Table of Contents
+<p align="center">
+  <a href="https://github.com/tanishqqq-hub/Music_Recommendation/actions/workflows/ci.yml">
+    <img src="https://github.com/tanishqqq-hub/Music_Recommendation/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status" />
+  </a>
+  <img src="https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white" alt="Python 3.11" />
+  <img src="https://img.shields.io/badge/TypeScript-React-3178C6?logo=typescript&logoColor=white" alt="TypeScript and React" />
+  <img src="https://img.shields.io/badge/License-MIT-green.svg" alt="MIT License" />
+</p>
 
-- [Overview](#overview)
-- [Key Features](#key-features)
-- [Architecture](#architecture)
-- [Tech Stack](#tech-stack)
-- [Repository Structure](#repository-structure)
-- [Setup](#setup)
-- [Run the API](#run-the-api)
-- [API Endpoints](#api-endpoints)
-- [Recommendation Pipeline](#recommendation-pipeline)
-- [Evaluation](#evaluation)
-- [Testing](#testing)
-- [Data and Artifacts](#data-and-artifacts)
-- [Deployment](#deployment)
+Musify is an end-to-end recommendation system and deployed web application. It
+turns Last.fm listening history and Spotify audio features into personalized
+artist recommendations, similar-artist discovery, and useful picks for new
+listeners. The project includes the data and model pipeline, an optimized
+inference service, a typed REST API, and a responsive React frontend.
 
-## Overview
+## Live deployments
 
-This project is an end-to-end recommendation system rather than a notebook-only prototype. The pipeline is built around precomputed artifacts and a startup routine that loads models once at application launch, which keeps inference fast and predictable.
+| Service | Deployment |
+|---|---|
+| Web application | [music-recommendation-mauve.vercel.app](https://music-recommendation-mauve.vercel.app) |
+| Backend API | [musify-api-xsu3.onrender.com](https://musify-api-xsu3.onrender.com) |
+| API health and loaded models | [Open `/health`](https://musify-api-xsu3.onrender.com/health) |
+| Interactive API reference | [Open Swagger UI](https://musify-api-xsu3.onrender.com/docs) |
+| Versioned inference bundle | [GitHub Release: artifacts-v1.0.0](https://github.com/tanishqqq-hub/Music_Recommendation/releases/tag/artifacts-v1.0.0) |
 
-The system addresses the main recommender-system problems expected in real projects:
+The health endpoint currently reports **5 loaded models**, **145,778 artists**,
+and **74,999 users**.
 
-- personalized recommendations for known users
-- cold-start fallback for new users
-- item-to-item similarity for discovery experiences
-- candidate ranking with novelty and diversity controls
-- offline evaluation with standard ranking metrics
+## Product capabilities
 
-## Key Features
+- **Personalized recommendations** for a known user, with selectable hybrid,
+  SVD, content-based, or popularity modes.
+- **Similar-artist discovery** using latent-factor similarity, with an
+  audio-feature fallback.
+- **Cold-start recommendations** for listeners without history.
+- **Diversity-aware ranking** with novelty scoring, MMR re-ranking, and
+  near-duplicate suppression.
+- **Live service health** showing model readiness and catalog statistics.
 
-- Hybrid recommendation engine blending popularity, SVD, and content-based signals
-- Novelty + diversity (MMR) + dedup re-ranking layer on top of the hybrid scorer
-- FastAPI service with typed request/response schemas and config-driven startup
-- Slim inference artifacts (~145 MB) downloaded at boot — no model pickles in git
-- Memory-conscious serving design: mmap'd factor files, no sklearn/scipy in the
-  serving import chain, steady-state RSS ≈ 450 MB (fits a 512 MB free host)
-- TanStack Start frontend integrated with the FastAPI backend
-- Offline evaluation pipeline with ranking and catalog metrics
-- CI (lint + tests + frontend build), `render.yaml`, and Vercel-ready frontend
-
-## Architecture
+## System architecture
 
 ```mermaid
 flowchart LR
-    A[Last.fm interactions] --> B[Interaction matrix]
-    C[Spotify audio features] --> D[Content feature table]
-    B --> E[Popularity model]
-    B --> F[SVD matrix factorization]
-    D --> G[Content-based similarity]
-    E --> H[Hybrid scorer]
-    F --> H
-    G --> H
-    H --> I[Re-ranking layer\nnovelty + diversity + dedup]
-    I --> J[FastAPI API]
-    J --> K[TanStack Start Frontend]
+  subgraph Offline["Offline data and training"]
+    L[Last.fm listening history] --> P[Preprocessing and sampling]
+    S[Spotify audio features] --> F[Content feature engineering]
+    P --> I[User-artist interaction matrix]
+    I --> V[Truncated SVD]
+    I --> POP[Popularity model]
+    F --> CB[Content-based model]
+    V --> H[Hybrid scorer and ranker]
+    POP --> H
+    CB --> H
+    H --> B[Versioned inference bundle]
+  end
+
+  B --> R[Render FastAPI service]
+  R <-->|JSON API| W[Vercel web application]
 ```
 
-The production flow is intentionally layered:
+### Recommendation flow
 
-1. Popularity handles global ranking and cold-start fallback.
-2. SVD captures latent user and artist preferences.
-3. Content-based similarity covers artists with audio features.
-4. The hybrid scorer merges candidate pools with weighted scoring.
-5. The ranker improves the final list with novelty and diversity controls.
+1. **Popularity** provides a global baseline and cold-start fallback.
+2. **Truncated SVD** learns user and artist factors from implicit listening
+   interactions.
+3. **Content-based retrieval** uses available audio features for artist
+   similarity and user profiles.
+4. **Hybrid scoring** combines popularity, SVD, and content candidates.
+5. **Re-ranking** applies novelty, diversity, and duplicate suppression before
+   results are returned.
 
-## Tech Stack
+## Deployment-aware model serving
 
-| Area | Tools |
-|---|---|
-| Backend API | FastAPI, Uvicorn, Pydantic |
-| Frontend | TanStack Start, React, TypeScript, Tailwind CSS |
-| Data | pandas, NumPy, PyArrow |
-| Modeling | SciPy, scikit-learn (training only) |
-| Config | PyYAML |
-| Evaluation | leave-one-out split, custom ranking metrics |
-| Quality | ruff, pytest, GitHub Actions |
+The earlier full-model pickle artifacts exceeded **1 GB** on disk; the hybrid
+model pickle alone was approximately **1.18 GB**. The deployed API uses a slim
+inference bundle of approximately **145 MB** instead of loading those full
+training objects.
 
-## Repository Structure
+The serving path memory-maps the SVD factor arrays, rebuilds lightweight
+encoders from stored class arrays, and keeps training-only dependencies out of
+the serving import path. This brings the backend's steady-state memory target
+to approximately **450 MB RSS**—under **500 MB** and within Render's **512 MB**
+free-instance budget.
 
-```text
-Music_recommendation/
-├── .github/workflows/ci.yml   # lint + test + frontend build
-├── configs/config.yaml        # paths, model weights, sampling config
-├── data/                      # raw/interim/processed (gitignored, .gitkeep'd)
-├── frontend/                  # TanStack Start app (Vercel preset)
-├── notebooks/                 # exploratory analysis (outputs stripped)
-├── scripts/train_pipeline.py  # full retrain + slim bundle packaging
-├── src/
-│   ├── api/                   # FastAPI app, schemas, artifact bootstrap
-│   ├── data/                  # loaders, preprocessor, features, sampler
-│   ├── evaluation/            # leave-one-out eval + ranking metrics
-│   └── recommenders/          # popularity, content, SVD, hybrid, ranker
-├── tests/                     # pytest suite (synthetic mini-artifacts)
-├── render.yaml                # Render blueprint (free tier, 512 MB)
-├── requirements.txt           # runtime (API host)
-├── requirements-train.txt     # + training/notebook deps
-├── requirements-dev.txt       # + pytest, httpx, ruff
-└── pyproject.toml             # ruff + pytest configuration
-```
+## Data and scale
 
-## Setup
+| Measure | Value |
+|---|---:|
+| Raw Last.fm user-artist interactions | 17.5 million |
+| Sampled training interactions | 3.66 million |
+| Users in the deployed catalog | 74,999 |
+| Artists in the deployed catalog | 145,778 |
+| Artists matched to audio features | 7,505 |
 
-```bash
-# API (from repo root; use Python 3.11 for every command)
-py -3.11 -m venv venv
-.\venv\Scripts\python.exe -m pip install -r requirements.txt
-.\venv\Scripts\python.exe -m pip install -r requirements-dev.txt
-.\venv\Scripts\python.exe -m pip install -r requirements-train.txt
+The training pipeline prepares interaction and popularity tables, engineers
+content features, fits the recommenders, evaluates ranking quality, and
+packages the compact inference artifacts. Offline evaluation supports
+Precision@K, Recall@K, MAP@K, NDCG@K, MRR, catalog coverage, intra-list
+diversity, and novelty.
 
-# Frontend
-cd frontend && npm install && cd ..
-```
+## API
 
-The repository pins local development to Python 3.11 in `.python-version`.
-In VS Code, the workspace defaults to the `venv` environment and activates it
-in new terminals. Use its Python executable explicitly in commands rather than
-the system `python` or `uvicorn`, which may resolve to an incompatible version.
-
-## Run the API
-
-The API needs the slim inference artifacts in `data/processed/`. Either:
-
-- download them automatically by setting `ARTIFACTS_URL` (see [Deployment](#deployment)), or
-- generate them locally: `python scripts/train_pipeline.py` (writes them to
-  `data/processed/` and packages `artifacts/musify-artifacts-<v>.tar.gz`).
-
-Start the service from the repository root:
-
-```bash
-.\venv\Scripts\python.exe -m uvicorn src.api.main:app --reload --host 0.0.0.0 --port 8000
-```
-
-In VS Code, run **Terminal → Run Task → Run backend (Python 3.11)** to start
-the same command with the project's pinned environment.
-
-Interactive docs:
-
-- Swagger UI: http://localhost:8000/docs
-- ReDoc: http://localhost:8000/redoc
-
-The frontend connects to the FastAPI backend at http://localhost:8000
-(`cd frontend && npm run dev`).
-
-## API Endpoints
-
-The FastAPI app is implemented in [src/api/main.py](src/api/main.py).
+All recommendation endpoints accept and return validated JSON payloads.
 
 | Method | Endpoint | Purpose |
 |---|---|---|
-| GET | `/health` | Service status and model load state |
-| POST | `/recommend/user` | Recommend artists for a known user |
-| POST | `/recommend/similar` | Find artists similar to an input artist |
-| POST | `/recommend/cold-start` | Popular artists for new users |
-| GET | `/artists/{artist_name}/similar?k=10` | Browser-friendly similar-artist lookup |
+| `GET` | `/health` | Service and model readiness |
+| `POST` | `/recommend/user` | Personalized recommendations for a known user |
+| `POST` | `/recommend/similar` | Similar artists for an artist name |
+| `POST` | `/recommend/cold-start` | Popular artists for a new listener |
+| `GET` | `/artists/{artist_name}/similar?k=10` | Browser-friendly similar-artist lookup |
 
-### Request Contracts
+Example request:
 
-- `user_id` is required for user recommendations.
-- `artist_name` is required for artist similarity.
-- `k` is constrained to the range 1 to 50.
-- `mode` supports `hybrid`, `svd`, `content`, and `popularity`.
+```bash
+curl -X POST "https://musify-api-xsu3.onrender.com/recommend/user" \
+  -H "Content-Type: application/json" \
+  -d '{"user_id":"<known-user-id>","k":10,"mode":"hybrid"}'
+```
 
-### Example Request
+`k` supports values from 1 to 50. The `mode` field accepts `hybrid`, `svd`,
+`content`, or `popularity`. Browse the deployed [Swagger UI](https://musify-api-xsu3.onrender.com/docs)
+for request and response schemas.
+
+## Technology
+
+| Layer | Stack |
+|---|---|
+| Frontend | React, TypeScript, TanStack Start/Router, TanStack Query, Tailwind CSS |
+| API | Python 3.11, FastAPI, Uvicorn, Pydantic |
+| Data and features | pandas, NumPy, PyArrow, PyYAML |
+| Recommendation models | Truncated SVD, popularity, content-based, hybrid ranking |
+| Hosting | Vercel (frontend), Render (API), GitHub Releases (model artifacts) |
+| Quality | pytest, Ruff, ESLint, GitHub Actions |
+
+## Run locally
+
+### Prerequisites
+
+- Python 3.11
+- Node.js 22+
+- Inference artifacts, or raw training data if you plan to retrain
+
+### Install
+
+From the repository root in PowerShell:
 
 ```powershell
-Invoke-RestMethod -Method Post `
-  -Uri "http://localhost:8000/recommend/user" `
-  -ContentType "application/json" `
-  -Body '{"user_id":"some_user","k":10,"mode":"hybrid"}'
+git clone https://github.com/tanishqqq-hub/Music_Recommendation.git
+cd Music_Recommendation
+
+py -3.11 -m venv venv
+.\venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 ```
 
-## Recommendation Pipeline
+The API needs the files in `data/processed/`. If they are not present, set
+`ARTIFACTS_URL` to the **direct `.tar.gz` asset URL** from the
+[inference-artifacts release](https://github.com/tanishqqq-hub/Music_Recommendation/releases/tag/artifacts-v1.0.0).
+Optionally set `ARTIFACTS_SHA256` to the checksum published with the release.
+The API downloads and verifies the bundle at startup.
 
-The core serving logic lives in [src/api/recommender.py](src/api/recommender.py)
-and is backed by the modules under [src/recommenders](src/recommenders).
+### Start the backend
 
-1. **Popularity baseline** — global artist popularity; universal fallback and
-   cold-start strategy.
-2. **SVD matrix factorization** — latent user/artist embeddings for
-   personalized recommendations of users seen in training.
-3. **Content-based retrieval** — Spotify audio-feature similarity; user
-   profiles built from listening history.
-4. **Hybrid scoring** — merges the three candidate pools with config-driven
-   weights (min-max normalized per engine).
-5. **Final re-ranking** — novelty scoring, MMR diversity, and near-duplicate
-   suppression before the final list.
-
-## Evaluation
-
-[src/evaluation/evaluator.py](src/evaluation/evaluator.py) supports
-leave-one-out testing and standard ranking metrics:
-
-- Precision@K, Recall@K, MAP@K, NDCG@K, MRR
-- Catalog coverage, intra-list diversity, novelty
-
-Run it as part of the training pipeline:
-
-```bash
-.\venv\Scripts\python.exe scripts\train_pipeline.py --eval-users 500
+```powershell
+.\venv\Scripts\python.exe -m uvicorn src.api.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-## Testing
+### Start the frontend
 
-```bash
-.\venv\Scripts\python.exe -m ruff check .
-.\venv\Scripts\python.exe -m pytest
-```
+In a second terminal:
 
-Tests build tiny synthetic artifacts on the fly — no dataset needed.
-CI runs lint + tests + the frontend build on every push
-(`.github/workflows/ci.yml`).
-
-## Data and Artifacts
-
-The service loads precomputed artifacts from `data/processed/` using
-`configs/config.yaml`. Artifacts are gitignored; the API downloads a slim
-tarball via `ARTIFACTS_URL` when they are missing, verifies `ARTIFACTS_SHA256`
-(optional), and extracts it at startup.
-
-Slim bundle contents (~145 MB):
-
-| File | Purpose |
-|---|---|
-| `svd_meta.pkl` | format version, `n_factors`, encoder class arrays |
-| `user_factors.npy` | float32, memory-mapped (file-backed, reclaimable) |
-| `artist_factors.npy` | float32, memory-mapped |
-| `artist_popularity.parquet` | popularity table |
-| `content_features.parquet` | audio-feature table |
-| `interactions.parquet` | dictionary-encoded listening history |
-
-No sklearn objects are pickled — encoders are rebuilt from plain class
-arrays at load time, which also keeps sklearn/scipy out of the serving
-import chain.
-
-Dataset summary:
-
-- Last.fm 360K: 17.5M user-artist interactions, 360K users
-- Spotify Tracks: 114K tracks with audio features
-- Configured sample size: 75K users (145K artists after filtering)
-
-### Regenerating artifacts
-
-```bash
-.\venv\Scripts\python.exe -m pip install -r requirements-train.txt
-.\venv\Scripts\python.exe scripts\train_pipeline.py            # train + package bundle
-.\venv\Scripts\python.exe scripts\train_pipeline.py --no-eval  # skip evaluation stage
-```
-
-This writes `artifacts/musify-artifacts-v<version>.tar.gz` plus
-`artifacts/SHA256SUMS.txt` — upload both to a GitHub Release to make them
-downloadable by the deployed API.
-
-## Deployment
-
-Three pieces: **artifacts** (GitHub Release), **API** (Render free tier),
-**frontend** (Vercel).
-
-### 1. Publish artifacts (GitHub Release)
-
-```bash
-python scripts/train_pipeline.py
-gh release create artifacts-v1.0.0 \
-  artifacts/musify-artifacts-v1.0.0.tar.gz \
-  artifacts/SHA256SUMS.txt \
-  --title "Inference artifacts v1.0.0"
-```
-
-Note the sha256 from `SHA256SUMS.txt` for the next step.
-
-### 2. API on Render
-
-`render.yaml` defines the service (free tier, 512 MB — the service holds a
-steady ≈450 MB RSS). Create the service from the repo root, then set:
-
-| Env var | Value |
-|---|---|
-| `ARTIFACTS_URL` | release asset URL from step 1 |
-| `ARTIFACTS_SHA256` | sha256 from `SHA256SUMS.txt` |
-| `ALLOWED_ORIGINS` | your Vercel frontend origin(s), comma-separated |
-
-Or with the Render CLI:
-
-```bash
-render blueprint apply
-```
-
-### 3. Frontend on Vercel
-
-```bash
+```powershell
 cd frontend
 npm ci
-npm run build        # Nitro preset is pinned to "vercel" in vite.config.ts
+npm run dev
 ```
 
-Import the `frontend/` directory in Vercel (framework: Vite) and set
-`VITE_API_URL=https://<your-render-service>.onrender.com`.
-Add the Vercel domain to `ALLOWED_ORIGINS` on Render.
+The frontend defaults to `http://localhost:8000` for the API. Open the Vite
+development URL printed in the terminal.
+
+### Train and package models
+
+Training requires the raw datasets at the paths configured in
+`configs/config.yaml`.
+
+```powershell
+.\venv\Scripts\python.exe -m pip install -r requirements-train.txt
+.\venv\Scripts\python.exe scripts\train_pipeline.py
+```
+
+Use `--no-eval` to skip offline evaluation. The pipeline writes processed
+artifacts and a versioned slim bundle under `artifacts/`.
+
+## Deployments and configuration
+
+The production frontend is hosted on Vercel and the FastAPI service on Render.
+The Render blueprint is defined in [`render.yaml`](render.yaml).
+
+| Platform | Configuration |
+|---|---|
+| Vercel | Deploy the `frontend/` directory; set `VITE_API_URL=https://musify-api-xsu3.onrender.com` |
+| Render | Deploy from the repository blueprint; set `ARTIFACTS_URL`, optional `ARTIFACTS_SHA256`, and `ALLOWED_ORIGINS=https://music-recommendation-mauve.vercel.app` |
+| GitHub Releases | Publish the versioned `.tar.gz` bundle and its checksum for API startup downloads |
+
+## Quality checks
+
+```powershell
+.\venv\Scripts\python.exe -m ruff check .
+.\venv\Scripts\python.exe -m pytest
+
+cd frontend
+npm run lint
+npm run build
+```
+
+GitHub Actions runs backend lint and tests, plus frontend lint and production
+build, on pushes to `main` and pull requests.
+
+## Repository layout
+
+```text
+.
+├── configs/                  # Training and artifact configuration
+├── data/                     # Raw and processed datasets (not committed)
+├── frontend/                 # TanStack Start application
+├── scripts/train_pipeline.py # Data, training, evaluation, and packaging pipeline
+├── src/
+│   ├── api/                  # FastAPI app, schemas, inference service
+│   ├── data/                 # Loading, preprocessing, feature engineering
+│   ├── evaluation/            # Ranking and catalog metrics
+│   └── recommenders/         # SVD, content, popularity, hybrid, ranker
+├── tests/                    # API, recommender, and artifact tests
+├── artifacts/                # Generated release bundles (not committed)
+└── render.yaml               # Render service blueprint
+```
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+[MIT](LICENSE)
