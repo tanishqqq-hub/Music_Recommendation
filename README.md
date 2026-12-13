@@ -28,6 +28,22 @@ artist recommendations, similar-artist discovery, and useful picks for new
 listeners. The project includes the data and model pipeline, an optimized
 inference service, a typed REST API, and a responsive React frontend.
 
+## Contents
+
+- [Live deployments](#live-deployments)
+- [Product walkthrough](#product-walkthrough)
+- [Product capabilities](#product-capabilities)
+- [System architecture](#system-architecture)
+- [Deployment-aware model serving](#deployment-aware-model-serving)
+- [Data and scale](#data-and-scale)
+- [API](#api)
+- [Technology](#technology)
+- [Run locally](#run-locally)
+- [Deployments and configuration](#deployments-and-configuration)
+- [Quality checks](#quality-checks)
+- [Repository layout](#repository-layout)
+- [License](#license)
+
 ## Live deployments
 
 | Service | Deployment |
@@ -40,6 +56,26 @@ inference service, a typed REST API, and a responsive React frontend.
 
 The health endpoint currently reports **5 loaded models**, **145,778 artists**,
 and **74,999 users**.
+
+## Product walkthrough
+
+Screenshots are shown in user-journey order and cropped to the application
+viewport.
+
+<table>
+  <tr>
+    <td align="center"><strong>01 · Home</strong><br /><img src="docs/images/01-home.png" alt="Musify home page with discovery entry points and trending artists" width="520" /></td>
+    <td align="center"><strong>02 · Trending artists</strong><br /><img src="docs/images/02-trending-artists.png" alt="Trending artists ranked for cold-start discovery" width="520" /></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>03 · Personalized recommendations</strong><br /><img src="docs/images/03-personalized-recommendations.png" alt="Twelve personalized hybrid recommendations for a known listener" width="520" /></td>
+    <td align="center"><strong>04 · Similar artists</strong><br /><img src="docs/images/04-similar-artists.png" alt="Similar artist recommendations for Coldplay" width="520" /></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>05 · Cold-start discovery</strong><br /><img src="docs/images/05-cold-start.png" alt="Popularity-ranked artist picks for a new listener" width="520" /></td>
+    <td align="center"><strong>06 · API health</strong><br /><img src="docs/images/06-api-health.png" alt="Live API health with loaded model and catalog counts" width="520" /></td>
+  </tr>
+</table>
 
 ## Product capabilities
 
@@ -54,24 +90,62 @@ and **74,999 users**.
 
 ## System architecture
 
+<!-- mermaid-checked: no \n, no em-dash/en-dash, no {} in labels, subgraphs are id["label"], arrows are -->|"label"|, all subgraphs closed by end, ids unique -->
 ```mermaid
-flowchart LR
-  subgraph Offline["Offline data and training"]
-    L[Last.fm listening history] --> P[Preprocessing and sampling]
-    S[Spotify audio features] --> F[Content feature engineering]
-    P --> I[User-artist interaction matrix]
-    I --> V[Truncated SVD]
-    I --> POP[Popularity model]
-    F --> CB[Content-based model]
-    V --> H[Hybrid scorer and ranker]
-    POP --> H
-    CB --> H
-    H --> B[Versioned inference bundle]
+flowchart TD
+  subgraph Inputs["Data sources"]
+    LastFM["Last.fm interactions"]
+    Spotify["Spotify audio features"]
+  end
+  subgraph Preparation["Offline preparation"]
+    Pipeline["Preprocessing and model training"]
+    InteractionData[("User-artist interaction data")]
+    ContentData[("Artist content features")]
+  end
+  subgraph Recommendation["Recommendation pipeline"]
+    SVDModel["Truncated SVD"]
+    ContentModel["Content-based model"]
+    PopularityModel["Popularity model"]
+    HybridModel["Hybrid scoring"]
+    Ranker["Novelty and diversity ranking"]
+  end
+  subgraph Distribution["Model distribution"]
+    Bundle["Slim inference bundle"]
+    Release["GitHub Release"]
+    RuntimeFiles[("Parquet and NumPy files")]
+  end
+  subgraph Backend["Backend on Render"]
+    RenderAPI["FastAPI endpoints"]
+    RecommenderService["Recommender service"]
+  end
+  subgraph Frontend["Frontend on Vercel"]
+    VercelApp["React application on Vercel"]
+    Listener["Listener browser"]
   end
 
-  B --> R[Render FastAPI service]
-  R <-->|JSON API| W[Vercel web application]
+  LastFM -->|"prepare interactions"| Pipeline
+  Spotify -->|"engineer features"| Pipeline
+  Pipeline -->|"build"| InteractionData
+  Pipeline -->|"build"| ContentData
+  InteractionData -->|"fit"| SVDModel
+  InteractionData -->|"aggregate"| PopularityModel
+  ContentData -->|"fit"| ContentModel
+  SVDModel -->|"candidate scores"| HybridModel
+  ContentModel -->|"candidate scores"| HybridModel
+  PopularityModel -->|"candidate scores"| HybridModel
+  HybridModel -->|"rank candidates"| Ranker
+  Ranker -->|"package model state"| Bundle
+  Bundle -->|"publish version"| Release
+  Release -->|"download at startup"| RuntimeFiles
+  RuntimeFiles -->|"load and memory-map"| RecommenderService
+  RenderAPI -->|"dispatch request"| RecommenderService
+  Listener -->|"browse"| VercelApp
+  VercelApp -->|"JSON requests"| RenderAPI
+  RenderAPI -->|"recommendations and health"| VercelApp
 ```
+
+For component-level interactions, see the
+[detailed architecture diagram](.github/modernize/assessment/engines/facts/architecture-diagram.md).
 
 ### Recommendation flow
 
