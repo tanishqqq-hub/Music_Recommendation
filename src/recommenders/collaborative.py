@@ -38,7 +38,7 @@ class CollaborativeFilteringRecommender:
         self.matrix_T_filtered = self.matrix.T.tocsr()[self.active_artist_mask]
 
         self.is_fitted = True
-        print(f"CF Recommender fitted.")
+        print("CF Recommender fitted.")
         print(f"Matrix: {matrix.shape[0]:,} users x {matrix.shape[1]:,} artists")
         print(f"Active artists (>=5 listeners): {self.active_artist_mask.sum():,}")
         print(f"Reverse artist lookup precomputed: {len(self.idx_to_artist):,} entries")

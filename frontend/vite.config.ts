@@ -12,4 +12,7 @@ export default defineConfig({
     // nitro/vite builds from this
     server: { entry: "server" },
   },
+  // Self-hosted deploy target is Vercel — pin the Nitro preset explicitly
+  // instead of relying on platform auto-detection.
+  nitro: { preset: "vercel" },
 });

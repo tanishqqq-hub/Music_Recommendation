@@ -1,8 +1,9 @@
 # src/data/sampler.py
 import pandas as pd
 
+
 def stratified_sample_users(interactions_df: pd.DataFrame, n_samples: int, random_seed: int = 42) -> pd.DataFrame:
-    
+
     user_totals = interactions_df.groupby("user_id")["plays"].sum().reset_index()
     user_totals.columns = ["user_id", "total_plays"]
 

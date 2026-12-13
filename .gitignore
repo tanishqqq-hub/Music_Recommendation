@@ -39,16 +39,21 @@ htmlcov/
 # Environment and secrets
 .env
 .env.*
+!.env.example
 *.env
 
-# Logs
-logs/
-outputs/logs/
+# Logs (contents ignored, folder kept via .gitkeep)
+logs/*
+!logs/.gitkeep
+outputs/logs/*
+!outputs/logs/.gitkeep
 *.log
 
-# ML artifacts and outputs
-artifacts/
-outputs/figures/
+# ML artifacts and outputs (contents ignored, folder kept via .gitkeep)
+artifacts/*
+!artifacts/.gitkeep
+outputs/figures/*
+!outputs/figures/.gitkeep
 *.npy
 *.npz
 *.pkl
@@ -57,35 +62,23 @@ outputs/figures/
 *.pt
 *.ckpt
 
-# Data files (keep folder structure with .gitkeep if needed)
-data/interim/
-data/processed/
-data/raw/
+# Data files (contents ignored, folder kept via .gitkeep)
+data/interim/*
+!data/interim/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+data/raw/*
+!data/raw/.gitkeep
+!data/.gitkeep
 
 # OS files
 .DS_Store
 Thumbs.db
 
-# Optional: keep placeholders
-!data/.gitkeep
-!data/interim/.gitkeep
-!data/processed/.gitkeep
-!data/raw/.gitkeep
-!artifacts/.gitkeep
-!logs/.gitkeep
-!outputs/.gitkeep
-!outputs/figures/.gitkeep
-!outputs/logs/.gitkeep
-
-# Frontend dependencies
+# Frontend
 frontend/node_modules/
 frontend/.output/
 frontend/.tanstack/
 frontend/.wrangler/
-
-# Environment files
+frontend/.vercel/
 frontend/.env
-
-# OS
-.DS_Store
-Thumbs.db

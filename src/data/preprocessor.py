@@ -1,8 +1,9 @@
+
 import numpy as np
 import pandas as pd
-import pickle
-from sklearn.preprocessing import LabelEncoder, normalize
 from scipy.sparse import csr_matrix
+from sklearn.preprocessing import LabelEncoder, normalize
+
 
 def build_interaction_matrix(interactions_df: pd.DataFrame) -> tuple:
     user_enc=LabelEncoder()
@@ -17,20 +18,20 @@ def build_interaction_matrix(interactions_df: pd.DataFrame) -> tuple:
 
     matrix=csr_matrix((values,(user_idx,artist_idx)),
                       shape=(n_users,n_artists))
-    
+
     matrix = normalize(matrix, norm="l2", axis=1)
 
     return matrix,user_enc,artist_enc
 
 def build_popularity_scores(interactions_df: pd.DataFrame) -> pd.DataFrame:
-    
+
     pop = interactions_df.groupby("artist_name").agg(
         total_plays=("plays", "sum"),
         unique_listeners=("user_id", "nunique"),
         avg_plays_per_listener=("plays", "mean"),
     ).reset_index()
 
-   
+
     pop["popularity_score"] = (
         pop["unique_listeners"].rank(method="average") / len(pop)
     )

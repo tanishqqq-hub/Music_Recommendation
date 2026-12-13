@@ -1,0 +1,22 @@
+# Render blueprint — free tier (512 MB RAM) is enough: the API keeps a
+# steady-state RSS of ~450 MB (mmap'd factor files are reclaimable).
+services:
+  - type: web
+    name: musify-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn src.api.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11"
+      # Slim artifacts tarball (GitHub Release asset) — downloaded on boot.
+      - key: ARTIFACTS_URL
+        sync: false
+      # Optional sha256 from SHA256SUMS.txt (recommended).
+      - key: ARTIFACTS_SHA256
+        sync: false
+      # Comma-separated frontend origins, e.g. https://your-app.vercel.app
+      - key: ALLOWED_ORIGINS
+        sync: false

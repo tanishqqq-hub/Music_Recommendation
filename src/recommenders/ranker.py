@@ -41,30 +41,35 @@ class RecommendationRanker:
         self.novelty_weight = novelty_weight
         self.diversity_lambda = diversity_lambda
         self.dedup_threshold = dedup_threshold
-        self.popularity_df = None
-        self.content_df = None
+        self.pop_pos: dict | None = None
+        self.pop_scores: np.ndarray | None = None
+        self.audio_lookup: dict = {}
 
     def fit(self, popularity_df: pd.DataFrame, content_df: pd.DataFrame):
         """
-        Store popularity and content feature tables for novelty
-        scoring and diversity computation.
+        Build lookup tables for novelty scoring and diversity computation.
+        Only the lookups are retained (not the full tables) so the API can
+        release the source DataFrames after fitting.
         """
-        self.popularity_df = popularity_df.copy()
-        self.content_df = content_df.copy()
-
-        # Build artist -> popularity_score lookup
-        self.pop_lookup = dict(
-            zip(popularity_df["artist_name"], popularity_df["popularity_score"])
+        # Artist -> position lookup as a plain dict. A pd.Index lookup was
+        # tried first, but Index.get_loc() on the arrow-backed string dtype
+        # re-materializes the whole 145K-string index as an object array on
+        # EVERY call (~0.8MB retained per request). The dict trades ~8MB of
+        # resident memory for a true O(1) allocation-free lookup.
+        names = popularity_df["artist_name"].to_numpy()
+        self.pop_pos = {name: i for i, name in enumerate(names)}
+        self.pop_scores = popularity_df["popularity_score"].to_numpy(
+            dtype=np.float32
         )
 
-        # Build artist -> audio feature vector lookup (for MMR diversity)
-        matched = content_df[content_df["has_content_features"]].copy()
+        # Artist -> audio feature vector lookup (for MMR diversity)
+        matched = content_df[content_df["has_content_features"]]
         self.audio_lookup = dict(
             zip(
-                matched["artist_name"],
+                matched["artist_name"].to_numpy(),
                 matched[["danceability","energy","loudness","speechiness",
                           "acousticness","instrumentalness","liveness",
-                          "valence","tempo"]].values.tolist()
+                          "valence","tempo"]].to_numpy().tolist()
             )
         )
         return self
@@ -76,8 +81,11 @@ class RecommendationRanker:
         A rare artist has high novelty (genuine discovery potential).
         Returns 0.5 for artists not in popularity table (neutral).
         """
-        pop = self.pop_lookup.get(artist_name, 0.5)
-        return 1.0 - pop
+        try:
+            idx = self.pop_pos[artist_name]
+        except KeyError:
+            return 0.5
+        return 1.0 - float(self.pop_scores[idx])
 
     def _apply_novelty(self, candidates: pd.DataFrame) -> pd.DataFrame:
         """
@@ -126,6 +134,9 @@ class RecommendationRanker:
                 seen.append(name)
                 keep.append(row)
 
+        if not keep:
+            # Preserve column schema when everything is filtered out
+            return candidates.iloc[0:0].copy()
         return pd.DataFrame(keep).reset_index(drop=True)
 
     def _mmr_rerank(
@@ -202,6 +213,8 @@ class RecommendationRanker:
             selected_vecs.append(audio_vec(remaining.loc[best_idx, "artist_name"]))
             remaining = remaining.drop(index=best_idx)
 
+        if not selected:
+            return candidates.iloc[0:0].copy()
         return pd.DataFrame(selected).reset_index(drop=True)
 
     def rank(
@@ -225,6 +238,11 @@ class RecommendationRanker:
             use_diversity: toggle MMR diversity re-ranking
             use_dedup    : toggle near-duplicate suppression
         """
+        _EMPTY_COLUMNS = ["artist_name", "ranked_score", "hybrid_score", "novelty_score"]
+
+        if candidates is None or candidates.empty:
+            return pd.DataFrame(columns=_EMPTY_COLUMNS)
+
         df = candidates.copy()
 
         if use_dedup:

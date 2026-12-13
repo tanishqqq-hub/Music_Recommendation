@@ -1,0 +1,7 @@
+# Training pipeline + notebooks (scripts/train_pipeline.py, notebooks/*)
+-r requirements.txt
+matplotlib>=3.7
+seaborn>=0.12
+tqdm>=4.65
+jupyter>=1.0
+ipykernel>=6.0

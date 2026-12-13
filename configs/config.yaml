@@ -4,9 +4,9 @@ model_trained_date: "2026-07-21"
 data:
   raw_dir: data/raw
   processed_dir: data/processed
-  lastfm_interactions: data/raw/lastfm/usersha1-artmbid-artname-plays.tsv
-  lastfm_profiles: data/raw/lastfm/usersha1-profile.tsv
-  spotify_tracks: data/raw/spotify/spotify_tracks.csv
+  lastfm_interactions: data/raw/lastfm/lastfm-dataset-360K/usersha1-artmbid-artname-plays.tsv
+  lastfm_profiles: data/raw/lastfm/lastfm-dataset-360K/usersha1-profile.tsv
+  spotify_tracks: data/raw/spotify/dataset.csv
   sample_size: 75000
   random_seed: 42
 
@@ -25,20 +25,20 @@ models:
 evaluation:
   k_values: [5, 10, 20, 50]
 
+# Slim inference bundle (downloaded via ARTIFACTS_URL if missing locally).
+# Regenerate with: python scripts/train_pipeline.py
 artifacts:
+  svd_meta: data/processed/svd_meta.pkl
+  user_factors: data/processed/user_factors.npy
+  artist_factors: data/processed/artist_factors.npy
+  artist_popularity: data/processed/artist_popularity.parquet
+  content_features: data/processed/content_features.parquet
+  interactions: data/processed/interactions.parquet
+  # Intermediate training artifacts (written by the pipeline, not loaded by the API)
   interaction_matrix: data/processed/interaction_matrix.npz
   user_encoder: data/processed/user_encoder.pkl
   artist_encoder: data/processed/artist_encoder.pkl
-  artist_popularity: data/processed/artist_popularity.parquet
-  content_features: data/processed/content_features.parquet
-  user_factors: data/processed/user_factors.npy
-  artist_factors: data/processed/artist_factors.npy
-  svd_recommender: data/processed/svd_recommender.pkl
-  cb_recommender: data/processed/cb_recommender.pkl
-  cf_recommender: data/processed/cf_recommender.pkl
-  hybrid_recommender: data/processed/hybrid_recommender.pkl
-  ranker: data/processed/ranker.pkl
-  interactions: data/processed/interactions.parquet
+  tracks: data/processed/tracks.parquet
 
 logging:
   level: INFO

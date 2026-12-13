@@ -1,14 +1,24 @@
 # src/evaluation/evaluator.py
 
+import logging
+from typing import Callable, List
+
 import numpy as np
 import pandas as pd
-from typing import Callable, List
 from tqdm import tqdm
+
 from src.evaluation.metrics import (
-    precision_at_k, recall_at_k, average_precision_at_k,
-    ndcg_at_k, reciprocal_rank, catalog_coverage,
-    intra_list_diversity, novelty_score
+    average_precision_at_k,
+    catalog_coverage,
+    intra_list_diversity,
+    ndcg_at_k,
+    novelty_score,
+    precision_at_k,
+    recall_at_k,
+    reciprocal_rank,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def create_leave_one_out_split(
@@ -120,6 +130,7 @@ def evaluate_recommender(
         try:
             recs = recommend_fn(user_id, max_k)
         except Exception:
+            logger.warning("recommend_fn failed for user=%s", user_id, exc_info=True)
             continue
 
         if not recs:

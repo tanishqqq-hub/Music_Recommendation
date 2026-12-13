@@ -2,7 +2,6 @@
 
 import numpy as np
 import pandas as pd
-from sklearn.preprocessing import MinMaxScaler
 
 
 class HybridRecommender:
@@ -122,7 +121,11 @@ class HybridRecommender:
             svd_recs = pd.DataFrame(columns=["artist_name", "svd_score"])
 
         # --- Content-based candidates ---
-        profile = self.cb_rec._build_user_profile(user_id)
+        profile = (
+            self.cb_rec._build_user_profile(user_id)
+            if user_id is not None
+            else None
+        )
         cb_available = (user_id is not None and profile is not None)
 
         if cb_available:

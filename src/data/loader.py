@@ -1,5 +1,6 @@
 import pandas as pd
 
+
 def load_lastfm_interactions(path: str) -> pd.DataFrame:
     """
     Load Last.fm user-artist play counts.

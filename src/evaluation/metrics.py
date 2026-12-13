@@ -1,8 +1,8 @@
 
 
-import numpy as np
-import pandas as pd
 from typing import List
+
+import numpy as np
 
 
 def precision_at_k(recommended: List[str], relevant: List[str], k: int) -> float:
