@@ -107,16 +107,20 @@ Music_recommendation/
 ## Setup
 
 ```bash
-# API (from repo root)
-pip install -r requirements.txt          # runtime
-pip install -r requirements-dev.txt      # tests + lint
-pip install -r requirements-train.txt    # training pipeline + notebooks
+# API (from repo root; use Python 3.11 for every command)
+py -3.11 -m venv venv
+.\venv\Scripts\python.exe -m pip install -r requirements.txt
+.\venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\venv\Scripts\python.exe -m pip install -r requirements-train.txt
 
 # Frontend
 cd frontend && npm install && cd ..
 ```
 
-Recommended Python version: 3.11.
+The repository pins local development to Python 3.11 in `.python-version`.
+In VS Code, the workspace defaults to the `venv` environment and activates it
+in new terminals. Use its Python executable explicitly in commands rather than
+the system `python` or `uvicorn`, which may resolve to an incompatible version.
 
 ## Run the API
 
@@ -129,8 +133,11 @@ The API needs the slim inference artifacts in `data/processed/`. Either:
 Start the service from the repository root:
 
 ```bash
-uvicorn src.api.main:app --reload --host 0.0.0.0 --port 8000
+.\venv\Scripts\python.exe -m uvicorn src.api.main:app --reload --host 0.0.0.0 --port 8000
 ```
+
+In VS Code, run **Terminal → Run Task → Run backend (Python 3.11)** to start
+the same command with the project's pinned environment.
 
 Interactive docs:
 
@@ -195,14 +202,14 @@ leave-one-out testing and standard ranking metrics:
 Run it as part of the training pipeline:
 
 ```bash
-python scripts/train_pipeline.py --eval-users 500
+.\venv\Scripts\python.exe scripts\train_pipeline.py --eval-users 500
 ```
 
 ## Testing
 
 ```bash
-ruff check .        # lint
-pytest              # 29 tests — API, ranker, SVD state, metrics, artifacts
+.\venv\Scripts\python.exe -m ruff check .
+.\venv\Scripts\python.exe -m pytest
 ```
 
 Tests build tiny synthetic artifacts on the fly — no dataset needed.
@@ -240,9 +247,9 @@ Dataset summary:
 ### Regenerating artifacts
 
 ```bash
-pip install -r requirements-train.txt
-python scripts/train_pipeline.py            # train + package bundle
-python scripts/train_pipeline.py --no-eval  # skip evaluation stage
+.\venv\Scripts\python.exe -m pip install -r requirements-train.txt
+.\venv\Scripts\python.exe scripts\train_pipeline.py            # train + package bundle
+.\venv\Scripts\python.exe scripts\train_pipeline.py --no-eval  # skip evaluation stage
 ```
 
 This writes `artifacts/musify-artifacts-v<version>.tar.gz` plus

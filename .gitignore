@@ -31,7 +31,9 @@ htmlcov/
 .ipynb_checkpoints/
 
 # IDE/editor files
-.vscode/
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
 .idea/
 *.swp
 *.swo
